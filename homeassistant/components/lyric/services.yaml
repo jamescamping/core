@@ -34,4 +34,3 @@ set_priority:
             - integration: lyric
               domain: sensor
               device_class: temperature
-              model: RCHTSENSOR

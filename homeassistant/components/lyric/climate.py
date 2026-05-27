@@ -578,14 +578,33 @@ class LyricClimate(LyricDeviceEntity, ClimateEntity):
             seen: set[int] = set()
             for entity_id in selected_rooms:
                 entry = ent_reg.async_get(entity_id)
-                match = re.search(r"_room(\d+)_", entry.unique_id or "") if entry else None
-                if not match:
+                unique_id = entry.unique_id if entry else None
+                match = re.search(r"_room(\d+)_", unique_id or "")
+                if match:
+                    room_id = int(match.group(1))
+                elif unique_id == f"{self._mac_id}_indoor_temperature":
+                    # Thermostat's built-in sensor: find the room containing
+                    # the Thermostat-type accessory (the thermostat itself).
+                    room_id = next(
+                        (
+                            rid
+                            for rid, room in rooms_dict.items()
+                            if any(acc.type == "Thermostat" for acc in room.accessories)
+                        ),
+                        None,
+                    )
+                    if room_id is None:
+                        raise ServiceValidationError(
+                            translation_domain=DOMAIN,
+                            translation_key="entity_not_room_sensor",
+                            translation_placeholders={"entity_id": entity_id},
+                        )
+                else:
                     raise ServiceValidationError(
                         translation_domain=DOMAIN,
                         translation_key="entity_not_room_sensor",
                         translation_placeholders={"entity_id": entity_id},
                     )
-                room_id = int(match.group(1))
                 if room_id not in seen:
                     seen.add(room_id)
                     room_ids.append(room_id)
@@ -593,10 +612,14 @@ class LyricClimate(LyricDeviceEntity, ClimateEntity):
         try:
             await self._put_priority(priority_type, room_ids)
         except LYRIC_EXCEPTIONS as err:
+            _LOGGER.error("set_priority failed: %s", err, exc_info=True)
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="failed_to_set_priority",
             ) from err
+        except Exception as err:
+            _LOGGER.error("set_priority unexpected error: %s", err, exc_info=True)
+            raise
         finally:
             await self.coordinator.async_refresh()
 
@@ -618,4 +641,5 @@ class LyricClimate(LyricDeviceEntity, ClimateEntity):
         priority: dict = {"priorityType": priority_type}
         if priority_type == PRIORITY_TYPE_PICK_A_ROOM:
             priority["selectedRooms"] = room_ids
+        _LOGGER.debug("PUT priority url=%s body=%s", url, {"currentPriority": priority})
         await lyric._client.request("PUT", url, json={"currentPriority": priority})

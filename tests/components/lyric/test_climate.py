@@ -127,6 +127,42 @@ async def test_set_priority_pick_a_room(
 
 
 @pytest.mark.usefixtures("init_integration")
+async def test_set_priority_pick_a_room_thermostat_sensor(
+    hass: HomeAssistant,
+    mock_lyric: MagicMock,
+) -> None:
+    """Test PickARoom maps the thermostat indoor_temperature entity to its room ID."""
+    mock_accessory = MagicMock()
+    mock_accessory.type = "Thermostat"
+    mock_lyric.rooms_dict[MAC_ID][ROOM_ID].accessories = [mock_accessory]
+
+    registry = er.async_get(hass)
+    entry = registry.async_get_or_create(
+        Platform.SENSOR, DOMAIN, f"{MAC_ID}_indoor_temperature"
+    )
+
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_SET_PRIORITY,
+        {
+            ATTR_ENTITY_ID: ENTITY_ID,
+            ATTR_PRIORITY_TYPE: PRIORITY_TYPE_PICK_A_ROOM,
+            ATTR_SELECTED_ROOMS: [entry.entity_id],
+        },
+        blocking=True,
+    )
+
+    mock_lyric._client.request.assert_awaited_once()
+    body = mock_lyric._client.request.call_args.kwargs["json"]
+    assert body == {
+        "currentPriority": {
+            "priorityType": PRIORITY_TYPE_PICK_A_ROOM,
+            "selectedRooms": [ROOM_ID],
+        }
+    }
+
+
+@pytest.mark.usefixtures("init_integration")
 async def test_set_priority_pick_a_room_multiple(
     hass: HomeAssistant,
     mock_lyric: MagicMock,
