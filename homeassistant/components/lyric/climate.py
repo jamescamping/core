@@ -3,6 +3,7 @@
 import asyncio
 import enum
 import logging
+import re
 from time import localtime, strftime, time
 from typing import Any
 
@@ -30,7 +31,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import config_validation as cv, entity_platform
+from homeassistant.helpers import config_validation as cv, entity_platform, entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import VolDictType
 
@@ -126,7 +127,7 @@ SCHEMA_SET_PRIORITY: VolDictType = {
     vol.Required(ATTR_PRIORITY_TYPE): vol.In(
         [PRIORITY_TYPE_FOLLOW_ME, PRIORITY_TYPE_PICK_A_ROOM, PRIORITY_TYPE_WHOLE_HOME]
     ),
-    vol.Optional(ATTR_SELECTED_ROOMS, default=""): str,
+    vol.Optional(ATTR_SELECTED_ROOMS, default=[]): cv.entity_ids,
 }
 
 
@@ -547,11 +548,10 @@ class LyricClimate(LyricDeviceEntity, ClimateEntity):
             await self.coordinator.async_refresh()
 
     async def async_set_priority(
-        self, priority_type: str, selected_rooms: str
+        self, priority_type: str, selected_rooms: list[str]
     ) -> None:
         """Set room priority for Smart Room Sensors."""
-        room_names = [r.strip() for r in selected_rooms.split(",") if r.strip()]
-        _LOGGER.debug("Set priority: %s, rooms: %s", priority_type, room_names)
+        _LOGGER.debug("Set priority: %s, rooms: %s", priority_type, selected_rooms)
 
         rooms_dict = self.coordinator.data.rooms_dict.get(self._mac_id, {})
         if not rooms_dict:
@@ -560,7 +560,7 @@ class LyricClimate(LyricDeviceEntity, ClimateEntity):
                 translation_key="priority_not_supported",
             )
 
-        if priority_type == PRIORITY_TYPE_PICK_A_ROOM and not room_names:
+        if priority_type == PRIORITY_TYPE_PICK_A_ROOM and not selected_rooms:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key="selected_rooms_required",
@@ -568,17 +568,21 @@ class LyricClimate(LyricDeviceEntity, ClimateEntity):
 
         room_ids: list[int] = []
         if priority_type == PRIORITY_TYPE_PICK_A_ROOM:
-            name_to_id = {
-                room.room_name: room_id for room_id, room in rooms_dict.items()
-            }
-            for room_name in room_names:
-                if room_name not in name_to_id:
+            ent_reg = er.async_get(self.hass)
+            seen: set[int] = set()
+            for entity_id in selected_rooms:
+                entry = ent_reg.async_get(entity_id)
+                match = re.search(r"_room(\d+)_", entry.unique_id or "") if entry else None
+                if not match:
                     raise ServiceValidationError(
                         translation_domain=DOMAIN,
-                        translation_key="unknown_room",
-                        translation_placeholders={"room_name": room_name},
+                        translation_key="entity_not_room_sensor",
+                        translation_placeholders={"entity_id": entity_id},
                     )
-                room_ids.append(name_to_id[room_name])
+                room_id = int(match.group(1))
+                if room_id not in seen:
+                    seen.add(room_id)
+                    room_ids.append(room_id)
 
         try:
             await self._update_priority(

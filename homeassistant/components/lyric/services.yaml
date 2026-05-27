@@ -27,6 +27,10 @@ set_priority:
             - "WholeHome"
     selected_rooms:
       required: false
-      example: "Living Room, Bedroom"
       selector:
-        text:
+        entity:
+          multiple: true
+          filter:
+            - integration: lyric
+              domain: sensor
+              device_class: temperature

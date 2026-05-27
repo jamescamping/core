@@ -18,13 +18,15 @@ from homeassistant.components.lyric.const import (
     PRIORITY_TYPE_PICK_A_ROOM,
     PRIORITY_TYPE_WHOLE_HOME,
 )
-from homeassistant.const import ATTR_ENTITY_ID
+from homeassistant.const import ATTR_ENTITY_ID, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import entity_registry as er
 
-from .conftest import MAC_ID, ROOM_ID, ROOM_NAME
+from .conftest import MAC_ID, ROOM_ID
 
 ENTITY_ID = "climate.my_thermostat_thermostat"
+ROOM_SENSOR_UNIQUE_ID = f"{MAC_ID}_room{ROOM_ID}_acc0_room_temperature"
 
 
 @pytest.mark.usefixtures("init_integration")
@@ -79,14 +81,19 @@ async def test_set_priority_pick_a_room(
     hass: HomeAssistant,
     mock_lyric: MagicMock,
 ) -> None:
-    """Test PickARoom resolves a room name to its integer ID."""
+    """Test PickARoom resolves a room sensor entity to its integer room ID."""
+    registry = er.async_get(hass)
+    entry = registry.async_get_or_create(
+        Platform.SENSOR, DOMAIN, ROOM_SENSOR_UNIQUE_ID
+    )
+
     await hass.services.async_call(
         DOMAIN,
         SERVICE_SET_PRIORITY,
         {
             ATTR_ENTITY_ID: ENTITY_ID,
             ATTR_PRIORITY_TYPE: PRIORITY_TYPE_PICK_A_ROOM,
-            ATTR_SELECTED_ROOMS: ROOM_NAME,
+            ATTR_SELECTED_ROOMS: [entry.entity_id],
         },
         blocking=True,
     )
@@ -102,11 +109,19 @@ async def test_set_priority_pick_a_room_multiple(
     hass: HomeAssistant,
     mock_lyric: MagicMock,
 ) -> None:
-    """Test PickARoom parses a comma-separated list of room names."""
+    """Test PickARoom resolves multiple room sensor entities to integer room IDs."""
     second_room = MagicMock()
     second_room.id = 1
     second_room.room_name = "Bedroom"
     mock_lyric.rooms_dict[MAC_ID][1] = second_room
+
+    registry = er.async_get(hass)
+    entry_0 = registry.async_get_or_create(
+        Platform.SENSOR, DOMAIN, ROOM_SENSOR_UNIQUE_ID
+    )
+    entry_1 = registry.async_get_or_create(
+        Platform.SENSOR, DOMAIN, f"{MAC_ID}_room1_acc0_room_temperature"
+    )
 
     await hass.services.async_call(
         DOMAIN,
@@ -114,7 +129,7 @@ async def test_set_priority_pick_a_room_multiple(
         {
             ATTR_ENTITY_ID: ENTITY_ID,
             ATTR_PRIORITY_TYPE: PRIORITY_TYPE_PICK_A_ROOM,
-            ATTR_SELECTED_ROOMS: f"{ROOM_NAME}, Bedroom",
+            ATTR_SELECTED_ROOMS: [entry_0.entity_id, entry_1.entity_id],
         },
         blocking=True,
     )
@@ -146,11 +161,11 @@ async def test_set_priority_pick_a_room_no_rooms_raises(
 
 
 @pytest.mark.usefixtures("init_integration")
-async def test_set_priority_unknown_room_raises(
+async def test_set_priority_entity_not_room_sensor_raises(
     hass: HomeAssistant,
     mock_lyric: MagicMock,
 ) -> None:
-    """Test PickARoom with an unrecognised room name raises ServiceValidationError."""
+    """Test PickARoom with an entity whose unique_id lacks a room ID raises ServiceValidationError."""
     with pytest.raises(ServiceValidationError) as exc_info:
         await hass.services.async_call(
             DOMAIN,
@@ -158,13 +173,13 @@ async def test_set_priority_unknown_room_raises(
             {
                 ATTR_ENTITY_ID: ENTITY_ID,
                 ATTR_PRIORITY_TYPE: PRIORITY_TYPE_PICK_A_ROOM,
-                ATTR_SELECTED_ROOMS: "Attic",
+                ATTR_SELECTED_ROOMS: [ENTITY_ID],
             },
             blocking=True,
         )
 
-    assert exc_info.value.translation_key == "unknown_room"
-    assert exc_info.value.translation_placeholders == {"room_name": "Attic"}
+    assert exc_info.value.translation_key == "entity_not_room_sensor"
+    assert exc_info.value.translation_placeholders == {"entity_id": ENTITY_ID}
     mock_lyric.update_priority.assert_not_awaited()
 
 

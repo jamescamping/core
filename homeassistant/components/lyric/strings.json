@@ -92,11 +92,11 @@
     "priority_not_supported": {
       "message": "This device does not support room priority"
     },
+    "entity_not_room_sensor": {
+      "message": "Entity '{entity_id}' is not a Lyric room sensor"
+    },
     "selected_rooms_required": {
       "message": "selected_rooms must be provided when priority_type is PickARoom"
-    },
-    "unknown_room": {
-      "message": "Room '{room_name}' not found. Check sensor entities for available room names."
     }
   },
   "services": {
@@ -118,7 +118,7 @@
           "name": "Priority type"
         },
         "selected_rooms": {
-          "description": "Comma-separated list of room names to prioritize. Required when priority_type is PickARoom. Room names match those shown on the room sensor entities.",
+          "description": "Room temperature sensor entities to prioritize. Required when priority_type is PickARoom.",
           "name": "Selected rooms"
         }
       },
