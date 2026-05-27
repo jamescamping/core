@@ -50,31 +50,48 @@ async def test_set_hold_time(
 
 
 @pytest.mark.usefixtures("init_integration")
-@pytest.mark.parametrize(
-    "priority_type",
-    [
-        pytest.param(PRIORITY_TYPE_WHOLE_HOME, id="whole_home"),
-        pytest.param(PRIORITY_TYPE_FOLLOW_ME, id="follow_me"),
-    ],
-)
-async def test_set_priority_no_rooms_modes(
+async def test_set_priority_follow_me(
     hass: HomeAssistant,
     mock_lyric: MagicMock,
-    priority_type: str,
 ) -> None:
-    """Test WholeHome and FollowMe send only priorityType (no selectedRooms) to the API."""
+    """Test FollowMe sends only priorityType (no selectedRooms) to the API."""
     await hass.services.async_call(
         DOMAIN,
         SERVICE_SET_PRIORITY,
-        {ATTR_ENTITY_ID: ENTITY_ID, ATTR_PRIORITY_TYPE: priority_type},
+        {ATTR_ENTITY_ID: ENTITY_ID, ATTR_PRIORITY_TYPE: PRIORITY_TYPE_FOLLOW_ME},
         blocking=True,
     )
 
     mock_lyric._client.request.assert_awaited_once()
-    method, url = mock_lyric._client.request.call_args.args
+    method, _ = mock_lyric._client.request.call_args.args
     body = mock_lyric._client.request.call_args.kwargs["json"]
     assert method == "PUT"
-    assert body == {"currentPriority": {"priorityType": priority_type}}
+    assert body == {"currentPriority": {"priorityType": PRIORITY_TYPE_FOLLOW_ME}}
+
+
+@pytest.mark.usefixtures("init_integration")
+async def test_set_priority_whole_home_sends_all_rooms(
+    hass: HomeAssistant,
+    mock_lyric: MagicMock,
+) -> None:
+    """Test WholeHome is translated to PickARoom with all known room IDs."""
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_SET_PRIORITY,
+        {ATTR_ENTITY_ID: ENTITY_ID, ATTR_PRIORITY_TYPE: PRIORITY_TYPE_WHOLE_HOME},
+        blocking=True,
+    )
+
+    mock_lyric._client.request.assert_awaited_once()
+    method, _ = mock_lyric._client.request.call_args.args
+    body = mock_lyric._client.request.call_args.kwargs["json"]
+    assert method == "PUT"
+    assert body == {
+        "currentPriority": {
+            "priorityType": PRIORITY_TYPE_PICK_A_ROOM,
+            "selectedRooms": [ROOM_ID],
+        }
+    }
 
 
 @pytest.mark.usefixtures("init_integration")

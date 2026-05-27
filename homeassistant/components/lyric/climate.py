@@ -568,7 +568,12 @@ class LyricClimate(LyricDeviceEntity, ClimateEntity):
             )
 
         room_ids: list[int] = []
-        if priority_type == PRIORITY_TYPE_PICK_A_ROOM:
+        if priority_type == PRIORITY_TYPE_WHOLE_HOME:
+            # The Resideo API does not accept WholeHome as a priorityType; send
+            # PickARoom with every known room to achieve the same effect.
+            priority_type = PRIORITY_TYPE_PICK_A_ROOM
+            room_ids = list(rooms_dict.keys())
+        elif priority_type == PRIORITY_TYPE_PICK_A_ROOM:
             ent_reg = er.async_get(self.hass)
             seen: set[int] = set()
             for entity_id in selected_rooms:
