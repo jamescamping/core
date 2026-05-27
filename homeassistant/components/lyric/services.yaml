@@ -10,3 +10,23 @@ set_hold_time:
       required: true
       selector:
         text:
+
+set_priority:
+  target:
+    entity:
+      integration: lyric
+      domain: climate
+  fields:
+    priority_type:
+      required: true
+      selector:
+        select:
+          options:
+            - "FollowMe"
+            - "PickARoom"
+            - "WholeHome"
+    selected_rooms:
+      required: false
+      example: "Living Room, Bedroom"
+      selector:
+        text:

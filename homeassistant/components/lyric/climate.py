@@ -42,6 +42,9 @@ from .const import (
     PRESET_PERMANENT_HOLD,
     PRESET_TEMPORARY_HOLD,
     PRESET_VACATION_HOLD,
+    PRIORITY_TYPE_FOLLOW_ME,
+    PRIORITY_TYPE_PICK_A_ROOM,
+    PRIORITY_TYPE_WHOLE_HOME,
 )
 from .coordinator import LyricConfigEntry, LyricDataUpdateCoordinator
 from .entity import LyricDeviceEntity
@@ -105,7 +108,11 @@ HVAC_ACTIONS = {
 }
 
 SERVICE_HOLD_TIME = "set_hold_time"
+SERVICE_SET_PRIORITY = "set_priority"
+
 ATTR_TIME_PERIOD = "time_period"
+ATTR_PRIORITY_TYPE = "priority_type"
+ATTR_SELECTED_ROOMS = "selected_rooms"
 
 SCHEMA_HOLD_TIME: VolDictType = {
     vol.Required(ATTR_TIME_PERIOD, default="01:00:00"): vol.All(
@@ -113,6 +120,13 @@ SCHEMA_HOLD_TIME: VolDictType = {
         cv.positive_timedelta,
         lambda td: strftime("%H:%M:%S", localtime(time() + td.total_seconds())),
     )
+}
+
+SCHEMA_SET_PRIORITY: VolDictType = {
+    vol.Required(ATTR_PRIORITY_TYPE): vol.In(
+        [PRIORITY_TYPE_FOLLOW_ME, PRIORITY_TYPE_PICK_A_ROOM, PRIORITY_TYPE_WHOLE_HOME]
+    ),
+    vol.Optional(ATTR_SELECTED_ROOMS, default=""): str,
 }
 
 
@@ -147,6 +161,12 @@ async def async_setup_entry(
         SERVICE_HOLD_TIME,
         SCHEMA_HOLD_TIME,
         "async_set_hold_time",
+    )
+
+    platform.async_register_entity_service(
+        SERVICE_SET_PRIORITY,
+        SCHEMA_SET_PRIORITY,
+        "async_set_priority",
     )
 
 
@@ -522,6 +542,52 @@ class LyricClimate(LyricDeviceEntity, ClimateEntity):
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="failed_to_set_fan_mode",
+            ) from err
+        finally:
+            await self.coordinator.async_refresh()
+
+    async def async_set_priority(
+        self, priority_type: str, selected_rooms: str
+    ) -> None:
+        """Set room priority for Smart Room Sensors."""
+        room_names = [r.strip() for r in selected_rooms.split(",") if r.strip()]
+        _LOGGER.debug("Set priority: %s, rooms: %s", priority_type, room_names)
+
+        rooms_dict = self.coordinator.data.rooms_dict.get(self._mac_id, {})
+        if not rooms_dict:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="priority_not_supported",
+            )
+
+        if priority_type == PRIORITY_TYPE_PICK_A_ROOM and not room_names:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="selected_rooms_required",
+            )
+
+        room_ids: list[int] = []
+        if priority_type == PRIORITY_TYPE_PICK_A_ROOM:
+            name_to_id = {
+                room.room_name: room_id for room_id, room in rooms_dict.items()
+            }
+            for room_name in room_names:
+                if room_name not in name_to_id:
+                    raise ServiceValidationError(
+                        translation_domain=DOMAIN,
+                        translation_key="unknown_room",
+                        translation_placeholders={"room_name": room_name},
+                    )
+                room_ids.append(name_to_id[room_name])
+
+        try:
+            await self._update_priority(
+                self.location, self.device, priority_type, room_ids
+            )
+        except LYRIC_EXCEPTIONS as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="failed_to_set_priority",
             ) from err
         finally:
             await self.coordinator.async_refresh()

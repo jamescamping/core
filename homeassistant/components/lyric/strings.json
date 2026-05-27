@@ -37,14 +37,6 @@
     }
   },
   "entity": {
-    "select": {
-      "room_priority": {
-        "name": "Room priority",
-        "state": {
-          "follow_me": "Follow me"
-        }
-      }
-    },
     "sensor": {
       "indoor_humidity": {
         "name": "Indoor humidity"
@@ -85,6 +77,9 @@
     "failed_to_set_preset_mode": {
       "message": "Failed to set preset mode"
     },
+    "failed_to_set_priority": {
+      "message": "Failed to set room priority"
+    },
     "failed_to_set_temperature": {
       "message": "Failed to set temperature"
     },
@@ -93,6 +88,15 @@
     },
     "oauth2_implementation_unavailable": {
       "message": "[%key:common::exceptions::oauth2_implementation_unavailable::message%]"
+    },
+    "priority_not_supported": {
+      "message": "This device does not support room priority"
+    },
+    "selected_rooms_required": {
+      "message": "selected_rooms must be provided when priority_type is PickARoom"
+    },
+    "unknown_room": {
+      "message": "Room '{room_name}' not found. Check sensor entities for available room names."
     }
   },
   "services": {
@@ -105,6 +109,20 @@
         }
       },
       "name": "Set hold time"
+    },
+    "set_priority": {
+      "description": "Sets the room priority for thermostats with Smart Room Sensors (e.g., T9). FollowMe uses rooms with recent motion; PickARoom uses specific named rooms; WholeHome averages all rooms equally.",
+      "fields": {
+        "priority_type": {
+          "description": "The priority mode: FollowMe, PickARoom, or WholeHome.",
+          "name": "Priority type"
+        },
+        "selected_rooms": {
+          "description": "Comma-separated list of room names to prioritize. Required when priority_type is PickARoom. Room names match those shown on the room sensor entities.",
+          "name": "Selected rooms"
+        }
+      },
+      "name": "Set room priority"
     }
   }
 }

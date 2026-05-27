@@ -30,6 +30,7 @@ class LyricEntity(CoordinatorEntity[LyricDataUpdateCoordinator]):
         self._mac_id = device.mac_id
         self._update_thermostat = coordinator.data.update_thermostat
         self._update_fan = coordinator.data.update_fan
+        self._update_priority = coordinator.data.update_priority
 
     @property
     def unique_id(self) -> str:

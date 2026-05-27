@@ -14,6 +14,10 @@ PRESET_HOLD_UNTIL = "HoldUntil"
 PRESET_PERMANENT_HOLD = "PermanentHold"
 PRESET_VACATION_HOLD = "VacationHold"
 
+PRIORITY_TYPE_FOLLOW_ME = "FollowMe"
+PRIORITY_TYPE_PICK_A_ROOM = "PickARoom"
+PRIORITY_TYPE_WHOLE_HOME = "WholeHome"
+
 LYRIC_EXCEPTIONS = (
     LyricAuthenticationException,
     LyricException,
