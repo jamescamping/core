@@ -7,6 +7,7 @@ import re
 from time import localtime, strftime, time
 from typing import Any
 
+from aiolyric.const import BASE_URL as LYRIC_BASE_URL
 from aiolyric.objects.device import LyricDevice
 from aiolyric.objects.location import LyricLocation
 import voluptuous as vol
@@ -585,9 +586,7 @@ class LyricClimate(LyricDeviceEntity, ClimateEntity):
                     room_ids.append(room_id)
 
         try:
-            await self._update_priority(
-                self.location, self.device, priority_type, room_ids
-            )
+            await self._put_priority(priority_type, room_ids)
         except LYRIC_EXCEPTIONS as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
@@ -595,3 +594,23 @@ class LyricClimate(LyricDeviceEntity, ClimateEntity):
             ) from err
         finally:
             await self.coordinator.async_refresh()
+
+    async def _put_priority(
+        self, priority_type: str, room_ids: list[int]
+    ) -> None:
+        """PUT the priority to the Resideo API.
+
+        The Resideo API requires PUT (not POST) for this endpoint, and the
+        body format differs per mode: PickARoom includes selectedRooms,
+        FollowMe must omit it entirely.
+        """
+        lyric = self.coordinator.data
+        url = (
+            f"{LYRIC_BASE_URL}/devices/thermostats/{self.device.device_id}"
+            f"/priority?apikey={lyric._client_id}"
+            f"&locationId={self.location.location_id}"
+        )
+        priority: dict = {"priorityType": priority_type}
+        if priority_type == PRIORITY_TYPE_PICK_A_ROOM:
+            priority["selectedRooms"] = room_ids
+        await lyric._client.request("PUT", url, json={"currentPriority": priority})

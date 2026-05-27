@@ -62,7 +62,7 @@ async def test_set_priority_no_rooms_modes(
     mock_lyric: MagicMock,
     priority_type: str,
 ) -> None:
-    """Test WholeHome and FollowMe send an empty room list to the API."""
+    """Test WholeHome and FollowMe send only priorityType (no selectedRooms) to the API."""
     await hass.services.async_call(
         DOMAIN,
         SERVICE_SET_PRIORITY,
@@ -70,10 +70,11 @@ async def test_set_priority_no_rooms_modes(
         blocking=True,
     )
 
-    mock_lyric.update_priority.assert_awaited_once()
-    _, _, called_type, room_ids = mock_lyric.update_priority.call_args.args
-    assert called_type == priority_type
-    assert room_ids == []
+    mock_lyric._client.request.assert_awaited_once()
+    method, url = mock_lyric._client.request.call_args.args
+    body = mock_lyric._client.request.call_args.kwargs["json"]
+    assert method == "PUT"
+    assert body == {"currentPriority": {"priorityType": priority_type}}
 
 
 @pytest.mark.usefixtures("init_integration")
@@ -98,10 +99,14 @@ async def test_set_priority_pick_a_room(
         blocking=True,
     )
 
-    mock_lyric.update_priority.assert_awaited_once()
-    _, _, priority_type, room_ids = mock_lyric.update_priority.call_args.args
-    assert priority_type == PRIORITY_TYPE_PICK_A_ROOM
-    assert room_ids == [ROOM_ID]
+    mock_lyric._client.request.assert_awaited_once()
+    body = mock_lyric._client.request.call_args.kwargs["json"]
+    assert body == {
+        "currentPriority": {
+            "priorityType": PRIORITY_TYPE_PICK_A_ROOM,
+            "selectedRooms": [ROOM_ID],
+        }
+    }
 
 
 @pytest.mark.usefixtures("init_integration")
@@ -134,9 +139,9 @@ async def test_set_priority_pick_a_room_multiple(
         blocking=True,
     )
 
-    _, _, priority_type, room_ids = mock_lyric.update_priority.call_args.args
-    assert priority_type == PRIORITY_TYPE_PICK_A_ROOM
-    assert set(room_ids) == {ROOM_ID, 1}
+    body = mock_lyric._client.request.call_args.kwargs["json"]
+    assert body["currentPriority"]["priorityType"] == PRIORITY_TYPE_PICK_A_ROOM
+    assert set(body["currentPriority"]["selectedRooms"]) == {ROOM_ID, 1}
 
 
 @pytest.mark.usefixtures("init_integration")
@@ -157,7 +162,7 @@ async def test_set_priority_pick_a_room_no_rooms_raises(
         )
 
     assert exc_info.value.translation_key == "selected_rooms_required"
-    mock_lyric.update_priority.assert_not_awaited()
+    mock_lyric._client.request.assert_not_awaited()
 
 
 @pytest.mark.usefixtures("init_integration")
@@ -180,7 +185,7 @@ async def test_set_priority_entity_not_room_sensor_raises(
 
     assert exc_info.value.translation_key == "entity_not_room_sensor"
     assert exc_info.value.translation_placeholders == {"entity_id": ENTITY_ID}
-    mock_lyric.update_priority.assert_not_awaited()
+    mock_lyric._client.request.assert_not_awaited()
 
 
 @pytest.mark.usefixtures("init_integration")
@@ -203,7 +208,7 @@ async def test_set_priority_not_supported_raises(
         )
 
     assert exc_info.value.translation_key == "priority_not_supported"
-    mock_lyric.update_priority.assert_not_awaited()
+    mock_lyric._client.request.assert_not_awaited()
 
 
 @pytest.mark.usefixtures("init_integration")
@@ -212,7 +217,7 @@ async def test_set_priority_api_error_raises(
     mock_lyric: MagicMock,
 ) -> None:
     """Test set_priority raises HomeAssistantError on API failure."""
-    mock_lyric.update_priority.side_effect = LyricException("API error")
+    mock_lyric._client.request.side_effect = LyricException("API error")
 
     with pytest.raises(HomeAssistantError) as exc_info:
         await hass.services.async_call(

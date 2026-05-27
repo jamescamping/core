@@ -76,16 +76,20 @@ def mock_lyric() -> MagicMock:
     mock_location.devices = [mock_device]
     mock_location.devices_dict = {MAC_ID: mock_device}
 
+    mock_client = MagicMock()
+    mock_client.request = AsyncMock()
+
     lyric = MagicMock()
     lyric.locations = [mock_location]
     lyric.locations_dict = {LOCATION_ID: mock_location}
     lyric.rooms_dict = {MAC_ID: {ROOM_ID: mock_room}}
     lyric.priorities_dict = {}
+    lyric._client = mock_client
+    lyric._client_id = "mock-client-id"
     lyric.get_locations = AsyncMock()
     lyric.get_thermostat_rooms = AsyncMock()
     lyric.update_thermostat = AsyncMock()
     lyric.update_fan = AsyncMock()
-    lyric.update_priority = AsyncMock()
 
     return lyric
 
