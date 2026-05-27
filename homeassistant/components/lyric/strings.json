@@ -93,7 +93,7 @@
       "message": "This device does not support room priority"
     },
     "entity_not_room_sensor": {
-      "message": "Entity '{entity_id}' is not a Lyric room sensor"
+      "message": "Entity {entity_id} is not a Lyric room temperature sensor. Select a 'Room temperature' sensor from a Smart Room Sensor device."
     },
     "selected_rooms_required": {
       "message": "selected_rooms must be provided when priority_type is PickARoom"
